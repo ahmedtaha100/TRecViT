@@ -31,5 +31,5 @@ def create_causal_mask(seq_len: int) -> jnp.ndarray:
 def init_lambda_param(key, dim: int, lambda_min: float = 0.6, lambda_max: float = 0.999):
     u = jax.random.uniform(key, (dim,), minval=lambda_min, maxval=lambda_max)
     softplus_target = -jnp.log(u)
-    lambda_init = jnp.log(jnp.exp(softplus_target) - 1 + 1e-8)
+    lambda_init = jnp.log(jnp.maximum(jnp.expm1(softplus_target), 1e-8))
     return lambda_init
