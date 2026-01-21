@@ -134,10 +134,10 @@ def create_mae_train_state(rng, config):
     )
 
 
-@partial(jax.jit, static_argnums=(3, 4))
-def train_step(state, videos, labels, num_classes, label_smoothing=0.1):
+@partial(jax.jit, static_argnums=(4, 5))
+def train_step(state, videos, labels, rng, num_classes, label_smoothing=0.1):
     def loss_fn(params):
-        logits = state.apply_fn(params, videos, train=True)
+        logits = state.apply_fn(params, videos, train=True, rngs={'dropout': rng})
         if label_smoothing > 0:
             loss = cross_entropy_with_label_smoothing(
                 logits, labels, num_classes, label_smoothing
@@ -193,12 +193,13 @@ def eval_step(state, videos, labels, num_classes):
     return {'loss': loss, 'accuracy': accuracy}
 
 
-def train_epoch(state, train_data, config, num_classes, label_smoothing=0.1):
+def train_epoch(state, train_data, config, num_classes, rng, label_smoothing=0.1):
     batch_metrics = []
 
     for batch in train_data:
         videos, labels = batch['video'], batch['label']
-        state, metrics = train_step(state, videos, labels, num_classes, label_smoothing)
+        rng, step_rng = jax.random.split(rng)
+        state, metrics = train_step(state, videos, labels, step_rng, num_classes, label_smoothing)
         batch_metrics.append(metrics)
 
     epoch_metrics = {
@@ -206,7 +207,7 @@ def train_epoch(state, train_data, config, num_classes, label_smoothing=0.1):
         for k in batch_metrics[0].keys()
     }
 
-    return state, epoch_metrics
+    return state, epoch_metrics, rng
 
 
 def mae_train_epoch(state, train_data, rng):
@@ -346,8 +347,8 @@ def main(args):
             train_data = create_dummy_data(config, num_samples=16, num_classes=num_classes)
             eval_data = create_dummy_data(config, num_samples=8, num_classes=num_classes)
 
-            state, train_metrics = train_epoch(
-                state, train_data, config, num_classes, label_smoothing
+            state, train_metrics, rng = train_epoch(
+                state, train_data, config, num_classes, rng, label_smoothing
             )
             eval_metrics = evaluate(state, eval_data, num_classes)
 
